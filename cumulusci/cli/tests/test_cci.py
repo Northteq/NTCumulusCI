@@ -408,7 +408,7 @@ def test_version(capsys):
     run_click_command(cci.version)
     console_output = capsys.readouterr().out
     assert f"CumulusCI version: {cumulusci.__version__}" in console_output
-    assert "There is a newer version of CumulusCI available" in console_output
+    assert "There is a newer version of NTCumulusCI available" in console_output
 
 
 @mock.patch(
@@ -418,7 +418,7 @@ def test_version(capsys):
 def test_version__latest(capsys):
     run_click_command(cci.version)
     console_output = capsys.readouterr().out
-    assert "You have the latest version of CumulusCI" in console_output
+    assert "You have the latest version of NTCumulusCI" in console_output
 
 
 @mock.patch("cumulusci.cli.cci.warn_if_no_long_paths")
