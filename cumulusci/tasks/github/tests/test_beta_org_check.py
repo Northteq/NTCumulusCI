@@ -4,11 +4,17 @@ from unittest import mock
 import pytest
 
 from cumulusci.core.config import TaskConfig
-from cumulusci.core.exceptions import CumulusCIFailure, TaskOptionsError
+from cumulusci.core.exceptions import (
+    CumulusCIFailure,
+    DependencyLookupError,
+    GithubApiNotFoundError,
+    TaskOptionsError,
+)
 from cumulusci.tasks.github.beta_org_check import CheckBetaOrg
 from cumulusci.tests.util import create_project_config
 
 REPORT = "https://github.com/Northteq/weekly-orgs/actions/runs/42"
+APP = "weekly-orgs[bot]"
 
 
 def make_repo(statuses, ref_type="commit"):
@@ -19,8 +25,15 @@ def make_repo(statuses, ref_type="commit"):
         )
     )
     repo.tag.return_value = SimpleNamespace(object=SimpleNamespace(sha="abc1234"))
-    repo.commit.return_value.status.return_value.statuses = [
-        SimpleNamespace(context=c, state=s, target_url=REPORT) for c, s in statuses
+    # newest first, as GET /commits/{sha}/statuses returns them; (context, state[, creator])
+    repo.commit.return_value.statuses.return_value = [
+        SimpleNamespace(
+            context=st[0],
+            state=st[1],
+            target_url=REPORT,
+            creator=SimpleNamespace(login=st[2] if len(st) > 2 else APP),
+        )
+        for st in statuses
     ]
     return repo
 
@@ -145,7 +158,7 @@ def test_flow_runs_check_first_and_passes_note_to_release():
     flow = create_project_config().flows__release_2gp_production
     steps = flow["steps"]
     assert min(steps) == 0.5 and steps[0.5]["task"] == "check_beta_org"
-    assert steps[2]["options"]["release_content"] == "^^check_beta_org.release_note"
+    assert steps[2]["options"]["release_content"] == "^^?check_beta_org.release_note"
 
 
 def test_reads_version_id_from_real_flow_runtime_options():
@@ -160,3 +173,92 @@ def test_reads_version_id_from_real_flow_runtime_options():
     )
     task = CheckBetaOrg(project_config, TaskConfig({"options": {}}), flow=flow)
     assert task._promoted_version_id() == "04tFROM_CLI"
+
+
+# ---------------------------------------------------------------- creator check
+
+
+def test_success_from_another_creator_counts_as_untested():
+    repo = make_repo([("weekly-orgs/beta-org", "success", "mallory")])
+    task = make_task(repo, mode="block")
+    with pytest.raises(CumulusCIFailure, match="ignored one from mallory"):
+        task()
+
+
+def test_later_status_from_another_creator_does_not_hide_the_apps():
+    statuses = [
+        ("weekly-orgs/beta-org", "failure", "mallory"),  # newest
+        ("weekly-orgs/beta-org", "success", APP),
+    ]
+    make_task(make_repo(statuses), mode="block")()  # green: the App's result counts
+
+    statuses = [
+        ("weekly-orgs/beta-org", "success", "mallory"),  # newest
+        ("weekly-orgs/beta-org", "failure", APP),
+    ]
+    with pytest.raises(CumulusCIFailure, match="is failure"):
+        make_task(make_repo(statuses), mode="block")()
+
+
+def test_creator_option_overrides_the_app():
+    repo = make_repo([("weekly-orgs/beta-org", "success", "other-app[bot]")])
+    make_task(repo, mode="block", creator="other-app[bot]")()
+
+
+# ---------------------------------------------------------------- tag scan errors
+
+
+@pytest.mark.parametrize(
+    "error", [GithubApiNotFoundError("lightweight"), DependencyLookupError("no 04t")]
+)
+def test_expected_tag_errors_keep_scanning(error):
+    def version_id(repo, tag):
+        if tag == "beta/1.2-Beta_3":
+            raise error
+        return "04tOLD"
+
+    repo = make_repo([("weekly-orgs/beta-org", "success")])
+    with_beta_releases(repo, ["beta/1.2-Beta_3", "beta/1.1-Beta_1"])
+    with mock.patch(
+        "cumulusci.tasks.github.beta_org_check.get_version_id_from_tag", version_id
+    ):
+        make_task(repo, flow=promote_flow("04tOLD"), mode="block")()
+    repo.ref.assert_called_once_with("tags/beta/1.1-Beta_1")
+
+
+def test_other_tag_errors_are_not_reported_as_no_beta_tag():
+    repo = make_repo([("weekly-orgs/beta-org", "success")])
+    with_beta_releases(repo, ["beta/1.2-Beta_3", "beta/1.1-Beta_1"])
+    with mock.patch(
+        "cumulusci.tasks.github.beta_org_check.get_version_id_from_tag",
+        side_effect=RuntimeError("403 rate limit exceeded"),
+    ):
+        with pytest.raises(RuntimeError, match="rate limit"):
+            make_task(repo, flow=promote_flow("04tOLD"), mode="block")()
+        task = make_task(repo, flow=promote_flow("04tOLD"))
+        task()
+    note = task.return_values["release_note"]
+    assert "Could not check" in note and "No beta tag found" not in note
+
+
+# ---------------------------------------------------------------- skipped check
+
+
+@pytest.mark.parametrize(
+    "skip,override",
+    [(["check_beta_org"], {}), ([], {0.5: {"task": "None"}})],
+    ids=["--skip", "task: None"],
+)
+def test_release_still_resolves_its_options_when_the_check_is_skipped(skip, override):
+    from cumulusci.core.config import FlowConfig
+    from cumulusci.core.flowrunner import FlowCoordinator
+
+    project_config = create_project_config()
+    config = dict(project_config.flows__release_2gp_production)
+    config["steps"] = {**config["steps"], **override}
+    flow = FlowCoordinator(project_config, FlowConfig(config), skip=skip)
+    assert flow.steps[0].skip  # step 0.5, the check
+    release = next(s for s in flow.steps if s.task_name == "github_release")
+    options = {"release_content": release.task_config["options"]["release_content"]}
+    flow.resolve_return_value_options(options)  # was NameError: Path not found
+    assert options == {"release_content": None}

@@ -752,6 +752,15 @@ To reference a return value on a previous task use the following syntax:
 ^^prior_task.return_value
 ```
 
+If the prior task might not run (it can be skipped with `--skip`, replaced
+with `task: None`, or turned off by a `when` condition), use `^^?` instead.
+It resolves to `None` when the task left no result, where `^^` stops the
+flow with `NameError: Path not found`:
+
+```yaml
+^^?prior_task.return_value
+```
+
 To discover what's available for `return_value`, find the source code
 for an individual task in the [CumulusCI
 repository](https://github.com/SFDO-Tooling/CumulusCI/).

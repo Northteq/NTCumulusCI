@@ -1,6 +1,11 @@
-from typing import Optional
+from typing import Optional, Set, Tuple
 
-from cumulusci.core.exceptions import CumulusCIFailure, TaskOptionsError
+from cumulusci.core.exceptions import (
+    CumulusCIFailure,
+    DependencyLookupError,
+    GithubApiNotFoundError,
+    TaskOptionsError,
+)
 from cumulusci.core.github import get_ref_for_tag, get_version_id_from_tag
 from cumulusci.tasks.github.base import BaseGithubTask
 
@@ -14,14 +19,19 @@ class CheckBetaOrg(BaseGithubTask):
 
     Reads the commit status that weekly-orgs posts on the commit behind the
     beta being promoted: the one promote_package_version's version_id names,
-    else the latest beta tag. Green continues. Red, untested, or a failed
-    lookup warns or stops, depending on mode. Anything but green, and any
-    skip reason, is returned as release_note for the release notes.
+    else the latest beta tag. Only a status posted by the weekly-orgs GitHub
+    App counts, so a hand-posted or forged one can't unblock a promotion.
+    Green continues. Red, untested, or a failed lookup warns or stops,
+    depending on mode. Anything but green, and any skip reason, is returned
+    as release_note for the release notes.
     """
 
     task_options = {
         "context": {
             "description": "Commit status to read. Default: weekly-orgs/beta-org",
+        },
+        "creator": {
+            "description": "Login of the only account whose status counts. Default: weekly-orgs[bot]",
         },
         "mode": {
             "description": "warn (log and continue) or block (stop the flow). Default: warn",
@@ -34,6 +44,7 @@ class CheckBetaOrg(BaseGithubTask):
     def _init_options(self, kwargs):
         super()._init_options(kwargs)
         self.options.setdefault("context", "weekly-orgs/beta-org")
+        self.options.setdefault("creator", "weekly-orgs[bot]")
         self.options["mode"] = self.options.get("mode") or "warn"
         if self.options["mode"] not in MODES:
             raise TaskOptionsError(f"mode must be one of {', '.join(MODES)}")
@@ -77,12 +88,18 @@ class CheckBetaOrg(BaseGithubTask):
             tag = self.project_config.get_latest_tag(beta=True)
 
         sha = self._commit_for_tag(repo, tag)
-        status = self._find_status(repo, sha, context)
+        status, ignored = self._find_status(repo, sha, context)
         if status is not None and status.state == "success":
             self.logger.info(f"{tag}: {context} is green ({status.target_url})")
             return None
         if status is None:
-            return f"{tag} has not been tested by the weekly beta org yet ({context} is missing on {sha[:7]})."
+            why = f"{context} is missing on {sha[:7]}"
+            if ignored:
+                why = (
+                    f"no {context} from {self.options['creator']} on {sha[:7]}; "
+                    f"ignored one from {', '.join(sorted(ignored))}"
+                )
+            return f"{tag} has not been tested by the weekly beta org yet ({why})."
         return f"{tag}: {context} is {status.state}. Report: {status.target_url}"
 
     def _promoted_version_id(self) -> Optional[str]:
@@ -102,8 +119,8 @@ class CheckBetaOrg(BaseGithubTask):
             try:
                 if get_version_id_from_tag(repo, release.tag_name) == version_id:
                     return release.tag_name
-            except Exception:
-                continue  # lightweight or malformed tag; keep looking
+            except (GithubApiNotFoundError, DependencyLookupError):
+                continue  # lightweight tag, or no 04t in its message; keep looking
         return None
 
     def _commit_for_tag(self, repo, tag_name: str) -> str:
@@ -113,9 +130,20 @@ class CheckBetaOrg(BaseGithubTask):
             return repo.tag(obj.sha).object.sha
         return obj.sha
 
-    def _find_status(self, repo, sha: str, context: str) -> Optional[object]:
-        # The combined status holds only the latest status per context.
-        for status in repo.commit(sha).status().statuses:
-            if status.context == context:
-                return status
-        return None
+    def _find_status(
+        self, repo, sha: str, context: str
+    ) -> Tuple[Optional[object], Set[str]]:
+        """The newest status with this context from the trusted creator, and who else posted one.
+
+        Reads the full status list, newest first: the combined status has no
+        creator and keeps only the latest status per context, so a later
+        status from anyone else would hide the App's.
+        """
+        ignored = set()
+        for status in repo.commit(sha).statuses():
+            if status.context != context:
+                continue
+            if status.creator.login == self.options["creator"]:
+                return status, ignored
+            ignored.add(status.creator.login)
+        return None, ignored

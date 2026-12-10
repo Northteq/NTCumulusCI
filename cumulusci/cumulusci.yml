@@ -1305,7 +1305,8 @@ flows:
             2:
                 task: github_release
                 options:
-                    release_content: ^^check_beta_org.release_note
+                    # ^^? -> None if check_beta_org was skipped (--skip, task: None): never breaks after the promotion
+                    release_content: ^^?check_beta_org.release_note
                     version: ^^promote_package_version.version_number
                     version_id: ^^promote_package_version.version_id
                     dependencies: ^^promote_package_version.dependencies
