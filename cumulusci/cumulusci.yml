@@ -81,6 +81,10 @@ tasks:
         description: Waits on a batch apex or queueable apex job to finish.
         class_path: cumulusci.tasks.apex.batch.BatchApexWait
         group: Salesforce
+    check_beta_org:
+        description: Checks the weekly beta org result for the beta about to be promoted
+        class_path: cumulusci.tasks.github.beta_org_check.CheckBetaOrg
+        group: Release Operations
     check_components:
         description: "Check if common components exist in the target org based on provided deploy paths or those from a plan/flow."
         class_path: cumulusci.tasks.salesforce.check_components.CheckComponents
@@ -1294,11 +1298,14 @@ flows:
         group: Release Operations
         description: Promote the latest beta 2gp managed package version and create a new release in GitHub
         steps:
+            0.5:
+                task: check_beta_org
             1:
                 task: promote_package_version
             2:
                 task: github_release
                 options:
+                    release_content: ^^check_beta_org.release_note
                     version: ^^promote_package_version.version_number
                     version_id: ^^promote_package_version.version_id
                     dependencies: ^^promote_package_version.dependencies
