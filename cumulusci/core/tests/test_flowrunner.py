@@ -483,6 +483,47 @@ class TestSimpleTestFlowCoordinator(AbstractFlowCoordinatorTest):
         with pytest.raises(NameError):
             flow.run(self.org_config)
 
+    @pytest.mark.parametrize(
+        "step1,skip",
+        [
+            ({"task": "pass_name"}, ["pass_name"]),
+            ({"task": "None"}, []),
+            ({"task": "pass_name", "when": "False"}, []),
+        ],
+        ids=["skip list", "task None", "when false"],
+    )
+    def test_run__optional_option_backref_to_skipped_step(self, step1, skip):
+        flow_config = FlowConfig(
+            {
+                "steps": {
+                    1: step1,
+                    2: {
+                        "task": "name_response",
+                        "options": {"response": "^^?pass_name.name"},
+                    },
+                },
+            }
+        )
+        flow = FlowCoordinator(self.project_config, flow_config, skip=skip)
+        flow.run(self.org_config)
+        assert flow.results[-1].result is None
+
+    def test_run__optional_option_backref_found(self):
+        flow_config = FlowConfig(
+            {
+                "steps": {
+                    1: {"task": "pass_name"},
+                    2: {
+                        "task": "name_response",
+                        "options": {"response": "^^?pass_name.name"},
+                    },
+                },
+            }
+        )
+        flow = FlowCoordinator(self.project_config, flow_config)
+        flow.run(self.org_config)
+        assert flow.results[1].result == "supername"
+
     def test_run__nested_option_backrefs(self):
         self.project_config.config["flows"]["test"] = {
             "description": "Run two tasks",
