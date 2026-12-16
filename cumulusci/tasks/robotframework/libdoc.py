@@ -110,7 +110,7 @@ class RobotLibDoc(BaseTask):
                     for pobj_name, pobj in sorted(PageObjects.registry.items()):
                         pobj = PageObjects.registry[pobj_name]
                         libname = "{}.{}".format(pobj.__module__, pobj.__name__)
-                        libdoc = LibraryDocBuilder().build(libname)
+                        libdoc = LibraryDocBuilder(None).build(libname)
                         libdoc.src = os.path.basename(library_name)
                         libdoc.pobj = libname
                         kwfile.add_keywords(libdoc, pobj_name)
@@ -121,7 +121,7 @@ class RobotLibDoc(BaseTask):
                     # to SuiteBuilder which then generates an error on keyword
                     # files since they don't have test cases.
                     if library_name.endswith(".robot"):
-                        libdoc = ResourceDocBuilder().build(library_name)
+                        libdoc = ResourceDocBuilder(None).build(library_name)
                     else:
                         libdoc = DocumentationBuilder().build(library_name)
                     kwfile.add_keywords(libdoc)

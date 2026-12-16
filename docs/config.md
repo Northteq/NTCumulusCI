@@ -86,7 +86,9 @@ Options
     Require at least X percent code coverage across the org following the test run.
     Default: 90
 ```
+
 (add-a-custom-task)=
+
 ### Add a Custom Task
 
 To define a new task for your project, add the task name under the
@@ -750,6 +752,15 @@ To reference a return value on a previous task use the following syntax:
 
 ```yaml
 ^^prior_task.return_value
+```
+
+If the prior task might not run (it can be skipped with `--skip`, replaced
+with `task: None`, or turned off by a `when` condition), use `^^?` instead.
+It resolves to `None` when the task left no result, where `^^` stops the
+flow with `NameError: Path not found`:
+
+```yaml
+^^?prior_task.return_value
 ```
 
 To discover what's available for `return_value`, find the source code

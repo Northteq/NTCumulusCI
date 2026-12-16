@@ -111,7 +111,6 @@ class ConnectServiceCommand(click.MultiCommand):
         if default is not None:
             # This gives the user a chance to change the default
             # (but only if they didn't specify it as a command line option)
-            default_factory = lambda: default  # noqa
             prompt = True
             # Since there's a default value,
             # we don't need to indicate this option as required in help,
@@ -137,9 +136,10 @@ class ConnectServiceCommand(click.MultiCommand):
             "prompt": prompt,
             "required": required,
             "help": description,
-            "default": default_factory,
-            # If there is a preset default, this causes it to be shown in help.
-            "show_default": default,
+            # A static default is passed as-is: click 8.5 wraps a show_default
+            # string in parens ("[(PRESET)]").
+            "default": default if default is not None else default_factory,
+            "show_default": default is not None,
         }
         return click.Option((f"--{attribute}",), **kwargs)
 

@@ -300,7 +300,7 @@ class TestBaseProjectConfig:
 
         return DummyGithub(
             {
-                "CumulusCI": CUMULUSCI_REPO,
+                "NTCumulusCI": CUMULUSCI_REPO,
                 "CumulusCI-Test": CUMULUSCI_TEST_REPO,
                 "CumulusCI-Test-Dep": CUMULUSCI_TEST_DEP_REPO,
             }
@@ -382,7 +382,7 @@ class TestBaseProjectConfig:
 
     def test_repo_name_from_git(self):
         config = BaseProjectConfig(UniversalConfig())
-        assert config.repo_name == "CumulusCI"
+        assert config.repo_name == "NTCumulusCI"
 
     def test_repo_url_from_repo_info(self):
         config = BaseProjectConfig(UniversalConfig())
@@ -503,7 +503,7 @@ class TestBaseProjectConfig:
             {"project": {"git": {"prefix_beta": "beta/", "prefix_release": "rel/"}}},
         )
         github = self._make_github()
-        github.repositories["CumulusCI"]._releases.append(
+        github.repositories["NTCumulusCI"]._releases.append(
             DummyRelease("rel/0.9", "0.9")
         )
         config.get_github_api = mock.Mock(return_value=github)
@@ -526,7 +526,7 @@ class TestBaseProjectConfig:
     def test_get_latest_tag__beta_not_found(self):
         config = BaseProjectConfig(UniversalConfig())
         github = self._make_github()
-        github.repositories["CumulusCI"]._releases = []
+        github.repositories["NTCumulusCI"]._releases = []
         config.get_github_api = mock.Mock(return_value=github)
         with pytest.raises(GithubException):
             config.get_latest_tag(beta=True)
@@ -534,7 +534,7 @@ class TestBaseProjectConfig:
     def test_get_latest_tag__repo_not_found(self):
         config = BaseProjectConfig(UniversalConfig())
         github = self._make_github()
-        github.repositories["CumulusCI"] = None
+        github.repositories["NTCumulusCI"] = None
         config.get_github_api = mock.Mock(return_value=github)
         with pytest.raises(GithubException):
             config.get_latest_tag()
@@ -542,7 +542,7 @@ class TestBaseProjectConfig:
     def test_get_latest_tag__release_not_found(self):
         config = BaseProjectConfig(UniversalConfig())
         github = self._make_github()
-        github.repositories["CumulusCI"]._releases = []
+        github.repositories["NTCumulusCI"]._releases = []
         config.get_github_api = mock.Mock(return_value=github)
         with pytest.raises(GithubException):
             config.get_latest_tag()

@@ -615,7 +615,7 @@ class TestRobotLibDocKeywordFile:
 
         here = os.path.dirname(__file__)
         path = Path(here) / "TestLibrary.py"
-        libdoc = LibraryDocBuilder().build(str(path))
+        libdoc = LibraryDocBuilder(None).build(str(path))
 
         # we'll set the first to a non-relative directory and leave
         # the other one relative to here (assuming that `here` is
