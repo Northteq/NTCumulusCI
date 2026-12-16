@@ -85,6 +85,9 @@ if TYPE_CHECKING:
 
 
 RETURN_VALUE_OPTION_PREFIX = "^^"
+# ^^?task.attr: None when the step left no result (skipped, `task: None`, `when` false).
+# Plain ^^ stays strict, so a typo still raises.
+OPTIONAL_RETURN_VALUE_OPTION_PREFIX = "^^?"
 
 jinja2_env = ImmutableSandboxedEnvironment()
 
@@ -752,8 +755,20 @@ class FlowCoordinator:
         """Handle dynamic option value lookups in the format ^^task_name.attr"""
         for key, value in options.items():
             if isinstance(value, str) and value.startswith(RETURN_VALUE_OPTION_PREFIX):
-                path, name = value[len(RETURN_VALUE_OPTION_PREFIX) :].rsplit(".", 1)
-                result = self._find_result_by_path(path)
+                optional = value.startswith(OPTIONAL_RETURN_VALUE_OPTION_PREFIX)
+                prefix = (
+                    OPTIONAL_RETURN_VALUE_OPTION_PREFIX
+                    if optional
+                    else RETURN_VALUE_OPTION_PREFIX
+                )
+                path, name = value[len(prefix) :].rsplit(".", 1)
+                try:
+                    result = self._find_result_by_path(path)
+                except NameError:
+                    if not optional:
+                        raise
+                    options[key] = None
+                    continue
                 options[key] = result.return_values.get(name)
 
     def _find_result_by_path(self, path):
