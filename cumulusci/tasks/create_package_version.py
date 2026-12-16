@@ -165,7 +165,7 @@ class CreatePackageVersion(BaseSalesforceApiTask):
         "apex_test_permission_licenses": {
             "description": "Sometimes the Apex tests that you write require a user to have certain permission set licenses. "
             "Use this setting to assign permission set licenses to the user in whose context your Apex tests get run at package version creation."
-        }
+        },
     }
 
     def _init_options(self, kwargs):
@@ -187,8 +187,12 @@ class CreatePackageVersion(BaseSalesforceApiTask):
         else:
             uninstall_script = self.project_config.project__package__uninstall_class
 
-        self.options["apex_test_permission_sets"] = process_list_arg(self.options.get("apex_test_permission_sets"))
-        self.options["apex_test_permission_licenses"] = process_list_arg(self.options.get("apex_test_permission_licenses"))
+        self.options["apex_test_permission_sets"] = process_list_arg(
+            self.options.get("apex_test_permission_sets")
+        )
+        self.options["apex_test_permission_licenses"] = process_list_arg(
+            self.options.get("apex_test_permission_licenses")
+        )
         self.options["unpackaged_metadata"] = self.options.get("unpackaged_metadata")
         self.package_config = PackageConfig(
             package_name=self.options.get("package_name")
@@ -205,7 +209,9 @@ class CreatePackageVersion(BaseSalesforceApiTask):
             version_type=self.options.get("version_type") or VersionTypeEnum("build"),
             unpackaged_metadata=self.options.get("unpackaged_metadata"),
             apex_test_permission_sets=self.options.get("apex_test_permission_sets"),
-            apex_test_permission_licenses=self.options.get("apex_test_permission_licenses"),
+            apex_test_permission_licenses=self.options.get(
+                "apex_test_permission_licenses"
+            ),
         )
         self.options["skip_validation"] = process_bool_arg(
             self.options.get("skip_validation") or False
@@ -458,10 +464,12 @@ class CreatePackageVersion(BaseSalesforceApiTask):
                     self.logger,
                 ) as path:
                     unpackaged_zip_builder = MetadataPackageZipBuilder(
-                        path=path, context=self.context,
+                        path=path,
+                        context=self.context,
                     )
                     version_info.writestr(
-                        "unpackaged-metadata-package.zip", unpackaged_zip_builder.as_bytes()
+                        "unpackaged-metadata-package.zip",
+                        unpackaged_zip_builder.as_bytes(),
                     )
 
             # Add the dependencies for the package
@@ -476,10 +484,14 @@ class CreatePackageVersion(BaseSalesforceApiTask):
                 package_descriptor["dependencies"] = dependencies
 
             if self.options["apex_test_permission_sets"]:
-                package_descriptor["permissionSetNames"] = self.options["apex_test_permission_sets"]
+                package_descriptor["permissionSetNames"] = self.options[
+                    "apex_test_permission_sets"
+                ]
 
             if self.options["apex_test_permission_licenses"]:
-                package_descriptor["permissionSetLicenseDeveloperNames"] = self.options["apex_test_permission_licenses"]
+                package_descriptor["permissionSetLicenseDeveloperNames"] = self.options[
+                    "apex_test_permission_licenses"
+                ]
 
             # Add package descriptor to version info
             version_info.writestr(
@@ -488,7 +500,7 @@ class CreatePackageVersion(BaseSalesforceApiTask):
         finally:
             version_info.close()
             tmpdir = tempfile.mkdtemp()
-            zip_fn = os.path.join(tmpdir, 'package-version-info.zip')
+            zip_fn = os.path.join(tmpdir, "package-version-info.zip")
             with open(zip_fn, "wb") as f:
                 f.write(version_bytes.getbuffer())
             self.logger.debug(f"Package request save to {zip_fn}")
